@@ -1,83 +1,434 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>会議室予約 一覧</title>
-<style>
- body {
-  font-family: sans-serif;
-  margin: 0;
-  padding: 24px;
-  background: #f7f7f5;
-  color: #222;
- }
- h1 { font-size: 20px; margin: 0 0 4px; }
- .date { color: #666; font-size: 14px; margin-bottom: 20px; }
- table {
-  width: 100%;
-  max-width: 760px;
-  border-collapse: collapse;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0,0,0,.08);
- }
- th, td {
-  text-align: left;
-  padding: 10px 14px;
-  border-bottom: 1px solid #eee;
-  font-size: 14px;
- }
- th { background: #efefec; font-weight: 600; }
- .status { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
- .booked  { background: #e6efe9; color: #2f6b45; }
- .using  { background: #e9eef5; color: #2f4f6b; }
- .canceled { background: #f0eaea; color: #7a5252; }
- .empty { color: #777; font-size: 14px; margin-top: 16px; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <base target="_top">
+  <title>会議室予約</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 14px "Yu Gothic UI", Meiryo, sans-serif;
+      color: #252b28;
+      background: #f7f7f5;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1040px; margin: 0 auto; padding: 36px 24px; }
+    h1 { font-size: 24px; margin: 0 0 8px; }
+    h2 { font-size: 18px; margin: 0; }
+    h3 { font-size: 15px; margin: 24px 0 12px; }
+    button, input, select, textarea { font: inherit; }
+    button {
+      padding: 8px 14px; min-height: 40px;
+      border: 1px solid #ccd1cc; border-radius: 5px;
+      background: #fff; color: #26352e; font-weight: 600; cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #f0f3f0; }
+    button:disabled { opacity: .55; cursor: default; }
+    button.primary { background: #2f6b45; color: #fff; border-color: #2f6b45; }
+    button.primary:hover:not(:disabled) { background: #265638; }
+    button.danger { color: #933f39; border-color: #d8b9b6; }
+    button.danger:hover:not(:disabled) { background: #fbefed; }
+    :focus-visible { outline: 2px solid #2f6b45; outline-offset: 2px; }
+    .toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; margin: 24px 0 20px; }
+    .toolbar > button { margin-left: auto; }
+    .field { display: grid; gap: 6px; }
+    label { font-weight: 600; font-size: 13px; }
+    input, select, textarea {
+      padding: 9px 11px; min-height: 40px; width: 100%; min-width: 0;
+      border: 1px solid #ccd1cc; border-radius: 5px; background: #fff; color: inherit;
+    }
+    #actor-id { width: 130px; }
+    textarea { resize: vertical; }
+    .table-wrap { overflow-x: auto; border: 1px solid #e1e4df; border-radius: 7px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid #eee; white-space: nowrap; }
+    th { background: #efefec; color: #414b44; font-size: 13px; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr.room-start td { border-top: 1px solid #cfd6ce; }
+    td.time { font-variant-numeric: tabular-nums; }
+    td:last-child { text-align: right; }
+    td button { min-height: 32px; padding: 5px 12px; font-size: 13px; }
+    .status { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 12px; font-weight: 600; }
+    .booked { background: #e6efe9; color: #2f6b45; }
+    .in-use { background: #e9eef5; color: #2f4f6b; }
+    .used { background: #edf0ed; color: #526058; }
+    .canceled, .auto-canceled { background: #f0eaea; color: #7a5252; }
+    .canceled-row td:not(:last-child) { color: #777; text-decoration: line-through; }
+    .message { margin: 12px 0; color: #666; line-height: 1.6; overflow-wrap: anywhere; }
+    .message:empty { display: none; }
+    .message.success { color: #2f6b45; }
+    .message.error { color: #933f39; }
+    [hidden] { display: none !important; }
+    dialog {
+      width: min(520px, calc(100% - 32px)); max-height: calc(100% - 32px);
+      border: 1px solid #dfe3df; border-radius: 9px; padding: 24px;
+      background: #fff; color: inherit; overflow: auto;
+    }
+    dialog::backdrop { background: rgba(27, 35, 30, .40); }
+    .dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .dialog-header button { min-height: 34px; padding: 5px 12px; }
+    form { display: grid; gap: 14px; }
+    .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    dl { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px 12px; margin: 0; }
+    dt { color: #666; font-size: 13px; }
+    dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .history-record { padding: 13px; border: 1px solid #e1e4df; border-radius: 5px; margin-bottom: 8px; }
+    .cancel-section { border-top: 1px solid #e1e4df; margin-top: 24px; }
+  </style>
 </head>
 <body>
+  <main>
+    <h1>会議室 予約一覧</h1>
+    <div class="toolbar">
+      <div class="field">
+        <label for="display-date">表示日</label>
+        <input id="display-date" type="date" required>
+      </div>
+      <div class="field">
+        <label for="actor-id">利用者ID</label>
+        <input id="actor-id" type="text" inputmode="numeric" autocomplete="off" placeholder="社員ID">
+      </div>
+      <button id="open-create" class="primary" type="button">予約登録</button>
+    </div>
+    <p id="notice" class="message" role="status" aria-live="polite"></p>
+    <section id="reservation-list" aria-label="予約一覧" aria-busy="true">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">会議室</th><th scope="col">時間</th><th scope="col">予約者</th><th scope="col">状態</th><th scope="col">詳細</th></tr>
+          </thead>
+          <tbody id="reservation-rows"></tbody>
+        </table>
+      </div>
+      <p id="list-message" class="message" role="status">読み込み中...</p>
+    </section>
+  </main>
 
- <h1>会議室 予約一覧</h1>
- <p class="date">2026年10月1日（木）</p>
+  <dialog id="create-dialog" aria-labelledby="create-title">
+    <div class="dialog-header">
+      <h2 id="create-title">予約登録</h2>
+      <button id="close-create" type="button">閉じる</button>
+    </div>
+    <form id="create-form" novalidate>
+      <div class="field">
+        <label for="room-id">会議室（必須）</label>
+        <select id="room-id" required><option value="">選択してください</option></select>
+      </div>
+      <div class="field">
+        <label for="start-at">開始日時（必須・日本時間）</label>
+        <input id="start-at" type="datetime-local" required>
+      </div>
+      <div class="field">
+        <label for="end-at">終了日時（必須・日本時間）</label>
+        <input id="end-at" type="datetime-local" required>
+      </div>
+      <div class="field">
+        <label for="reservation-user">予約者ID（必須）</label>
+        <input id="reservation-user" type="text" inputmode="numeric" required>
+      </div>
+      <p id="create-message" class="message" role="status"></p>
+      <div class="form-actions"><button id="submit-create" class="primary" type="submit">登録</button></div>
+    </form>
+  </dialog>
 
- <table>
-  <thead>
-   <tr>
-    <th>会議室</th>
-    <th>時間</th>
-    <th>予約者</th>
-    <th>状態</th>
-   </tr>
-  </thead>
-  <tbody>
-   <tr>
-    <td>第1会議室</td>
-    <td>10:00 - 11:00</td>
-    <td>佐野</td>
-    <td><span class="status using">利用中</span></td>
-   </tr>
-   <tr>
-    <td>第1会議室</td>
-    <td>13:00 - 14:30</td>
-    <td>三宅</td>
-    <td><span class="status booked">予約済</span></td>
-   </tr>
-   <tr>
-    <td>第2会議室</td>
-    <td>09:30 - 10:30</td>
-    <td>大野</td>
-    <td><span class="status canceled">キャンセル済</span></td>
-   </tr>
-   <tr>
-    <td>役員会議室</td>
-    <td>15:00 - 17:00</td>
-    <td>久保田</td>
-    <td><span class="status booked">予約済</span></td>
-   </tr>
-  </tbody>
- </table>
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div class="dialog-header">
+      <h2 id="detail-title">予約詳細</h2>
+      <button id="close-detail" type="button">閉じる</button>
+    </div>
+    <p id="detail-message" class="message" role="status"></p>
+    <div id="detail-content" hidden>
+      <dl id="reservation-detail"></dl>
+      <section id="history-section" hidden>
+        <h3>キャンセル履歴</h3>
+        <div id="cancellation-history"></div>
+      </section>
+      <section class="cancel-section">
+        <h3>キャンセル操作</h3>
+        <form id="cancel-form" novalidate>
+          <div class="field">
+            <label for="cancel-actor">実行者ID</label>
+            <input id="cancel-actor" type="text" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="cancel-reason">理由（本人は任意、代理は必須・200文字以内）</label>
+            <textarea id="cancel-reason" rows="3"></textarea>
+          </div>
+          <p id="cancel-message" class="message" role="status"></p>
+          <div class="form-actions">
+            <button id="cancel-own" type="submit" class="danger" value="own">本人キャンセル</button>
+            <button id="cancel-proxy" type="submit" class="danger" value="proxy">代理キャンセル</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </dialog>
 
- <p class="empty">この日に予約されている会議室はありません。</p>
+  <script>
+    'use strict';
 
+    const byId = id => document.getElementById(id);
+    const displayDate = byId('display-date');
+    const actorId = byId('actor-id');
+    const createDialog = byId('create-dialog');
+    const detailDialog = byId('detail-dialog');
+    const statusClasses = {
+      BOOKED: 'booked', IN_USE: 'in-use', USED: 'used',
+      CANCELED: 'canceled', AUTO_CANCELED: 'auto-canceled'
+    };
+    let listRequest = 0;
+    let detailRequest = 0;
+    let selectedReservationId = null;
+    let createPending = false;
+    let cancelPending = false;
+
+    function todayInJapan() {
+      return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    }
+
+    function callGAS(name, ...args) {
+      return new Promise((resolve, reject) => {
+        if (!window.google || !google.script || !google.script.run) {
+          reject(new Error('Apps Scriptのウェブアプリとして開いてください。'));
+          return;
+        }
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args);
+      });
+    }
+
+    function message(element, text, kind = '') {
+      element.textContent = text;
+      element.className = 'message' + (kind ? ' ' + kind : '');
+    }
+
+    function errorMessage(error) {
+      return error && error.message ? error.message : '処理に失敗しました。再度お試しください。';
+    }
+
+    function isCanceled(status) {
+      return status === 'CANCELED' || status === 'AUTO_CANCELED';
+    }
+
+    function statusBadge(reservation) {
+      const span = document.createElement('span');
+      span.className = 'status ' + (statusClasses[reservation.status] || '');
+      span.textContent = reservation.statusLabel;
+      return span;
+    }
+
+    function timeLabel(dateTime, date) {
+      const end = dateTime.endsWith(':00') ? 16 : 19;
+      return dateTime.slice(0, 10) === date ? dateTime.slice(11, end) : dateTime.slice(0, end);
+    }
+
+    function renderReservations(reservations, date) {
+      const fragment = document.createDocumentFragment();
+      let previousRoom = null;
+      for (const reservation of reservations) {
+        const row = document.createElement('tr');
+        if (previousRoom !== null && previousRoom !== reservation.roomId) row.classList.add('room-start');
+        if (isCanceled(reservation.status)) row.classList.add('canceled-row');
+        previousRoom = reservation.roomId;
+        row.insertCell().textContent = reservation.roomName;
+        const time = row.insertCell();
+        time.className = 'time';
+        time.textContent = timeLabel(reservation.startAt, date) + ' - ' + timeLabel(reservation.endAt, date);
+        row.insertCell().textContent = reservation.userName;
+        row.insertCell().append(statusBadge(reservation));
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = '詳細';
+        button.setAttribute('aria-label', '予約 ' + reservation.id + ' の詳細');
+        button.addEventListener('click', () => openDetail(reservation.id));
+        row.insertCell().append(button);
+        fragment.append(row);
+      }
+      byId('reservation-rows').replaceChildren(fragment);
+      message(byId('list-message'), reservations.length === 0 ? 'この日に予約されている会議室はありません。' : '');
+    }
+
+    function renderRoomOptions(rooms) {
+      const select = byId('room-id');
+      const previous = select.value;
+      select.replaceChildren(new Option('選択してください', ''));
+      for (const room of rooms) {
+        const option = new Option(room.name, String(room.id));
+        option.disabled = !room.isActive;
+        select.add(option);
+      }
+      if (Array.from(select.options).some(option => option.value === previous && !option.disabled)) {
+        select.value = previous;
+      }
+    }
+
+    async function loadReservations() {
+      const request = ++listRequest;
+      const date = displayDate.value;
+      const section = byId('reservation-list');
+      section.setAttribute('aria-busy', 'true');
+      byId('reservation-rows').replaceChildren();
+      message(byId('list-message'), '読み込み中...');
+      try {
+        const result = await callGAS('listReservations', date);
+        if (request !== listRequest) return;
+        if (!result.ok) {
+          message(byId('list-message'), result.message, 'error');
+          return;
+        }
+        renderRoomOptions(result.rooms);
+        renderReservations(result.reservations, date);
+      } catch (error) {
+        if (request === listRequest) message(byId('list-message'), errorMessage(error), 'error');
+      } finally {
+        if (request === listRequest) section.setAttribute('aria-busy', 'false');
+      }
+    }
+
+    function openCreate() {
+      byId('room-id').value = '';
+      byId('start-at').value = '';
+      byId('end-at').value = '';
+      byId('reservation-user').value = actorId.value;
+      message(byId('create-message'), '');
+      createDialog.showModal();
+    }
+
+    async function submitCreate(event) {
+      event.preventDefault();
+      if (createPending) return;
+      createPending = true;
+      byId('submit-create').disabled = byId('close-create').disabled = true;
+      message(byId('create-message'), '登録中...');
+      const input = {
+        roomId: byId('room-id').value,
+        startAt: byId('start-at').value,
+        endAt: byId('end-at').value,
+        userId: byId('reservation-user').value
+      };
+      try {
+        const result = await callGAS('createReservation', input);
+        if (!result.ok) {
+          message(byId('create-message'), result.message, 'error');
+          return;
+        }
+        actorId.value = input.userId;
+        createDialog.close();
+        message(byId('notice'), result.message + ' 予約ID ' + result.reservationId, 'success');
+        loadReservations();
+      } catch (error) {
+        message(byId('create-message'), errorMessage(error), 'error');
+      } finally {
+        createPending = false;
+        byId('submit-create').disabled = byId('close-create').disabled = false;
+      }
+    }
+
+    function addDetailField(list, label, value) {
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = label;
+      if (value instanceof Node) description.append(value);
+      else description.textContent = value;
+      list.append(term, description);
+    }
+
+    function renderDetail(reservation, history) {
+      const detail = byId('reservation-detail');
+      detail.replaceChildren();
+      addDetailField(detail, '予約ID', reservation.id);
+      addDetailField(detail, '会議室', reservation.roomName);
+      addDetailField(detail, '開始日時', reservation.startAt);
+      addDetailField(detail, '終了日時', reservation.endAt);
+      addDetailField(detail, '予約者', reservation.userName);
+      addDetailField(detail, '状態', statusBadge(reservation));
+
+      const historySection = byId('history-section');
+      const historyContainer = byId('cancellation-history');
+      historySection.hidden = !isCanceled(reservation.status);
+      historyContainer.replaceChildren();
+      for (const record of history) {
+        const list = document.createElement('dl');
+        list.className = 'history-record';
+        addDetailField(list, '実行者', record.canceledByName || record.canceledBy);
+        addDetailField(list, '実行日時', record.canceledAt);
+        addDetailField(list, '区分', record.isProxy ? '代理キャンセル' : '本人キャンセル');
+        addDetailField(list, '理由', record.reason);
+        historyContainer.append(list);
+      }
+      if (!historySection.hidden && history.length === 0) {
+        historyContainer.textContent = 'キャンセル記録がありません。';
+      }
+    }
+
+    function openDetail(reservationId) {
+      selectedReservationId = reservationId;
+      byId('cancel-actor').value = actorId.value;
+      byId('cancel-reason').value = '';
+      message(byId('cancel-message'), '');
+      detailDialog.showModal();
+      loadDetail(reservationId);
+    }
+
+    async function loadDetail(reservationId) {
+      const request = ++detailRequest;
+      byId('detail-content').hidden = true;
+      message(byId('detail-message'), '読み込み中...');
+      try {
+        const result = await callGAS('getReservationDetail', reservationId);
+        if (request !== detailRequest || !detailDialog.open) return;
+        if (!result.ok) {
+          message(byId('detail-message'), result.message, 'error');
+          return;
+        }
+        renderDetail(result.reservation, result.history);
+        message(byId('detail-message'), '');
+        byId('detail-content').hidden = false;
+      } catch (error) {
+        if (request === detailRequest && detailDialog.open) message(byId('detail-message'), errorMessage(error), 'error');
+      }
+    }
+
+    async function submitCancellation(event) {
+      event.preventDefault();
+      if (cancelPending || !event.submitter || selectedReservationId === null) return;
+      cancelPending = true;
+      byId('cancel-own').disabled = byId('cancel-proxy').disabled = byId('close-detail').disabled = true;
+      message(byId('cancel-message'), 'キャンセル処理中...');
+      const functionName = event.submitter.value === 'proxy' ? 'cancelReservationAsAdmin' : 'cancelOwnReservation';
+      const executor = byId('cancel-actor').value;
+      const reservationId = selectedReservationId;
+      try {
+        const result = await callGAS(functionName, reservationId, executor, byId('cancel-reason').value);
+        if (!result.ok) {
+          message(byId('cancel-message'), result.message, 'error');
+          return;
+        }
+        actorId.value = executor;
+        byId('cancel-reason').value = '';
+        message(byId('notice'), result.message, 'success');
+        message(byId('cancel-message'), result.message, 'success');
+        await Promise.all([loadReservations(), loadDetail(reservationId)]);
+      } catch (error) {
+        message(byId('cancel-message'), errorMessage(error), 'error');
+      } finally {
+        cancelPending = false;
+        byId('cancel-own').disabled = byId('cancel-proxy').disabled = byId('close-detail').disabled = false;
+      }
+    }
+
+    displayDate.value = todayInJapan();
+    displayDate.addEventListener('change', loadReservations);
+    byId('open-create').addEventListener('click', openCreate);
+    byId('close-create').addEventListener('click', () => createDialog.close());
+    byId('close-detail').addEventListener('click', () => detailDialog.close());
+    byId('create-form').addEventListener('submit', submitCreate);
+    byId('cancel-form').addEventListener('submit', submitCancellation);
+    createDialog.addEventListener('cancel', event => { if (createPending) event.preventDefault(); });
+    detailDialog.addEventListener('cancel', event => { if (cancelPending) event.preventDefault(); });
+    detailDialog.addEventListener('close', () => { ++detailRequest; selectedReservationId = null; });
+    loadReservations();
+  </script>
 </body>
 </html>

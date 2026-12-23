@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+const testToken = 'test-only-token-012345678901234567890123456789';
 const day = '2030-01-15';
 const instant = time => `${day}T${time}:00+09:00`;
 const headers = {
@@ -60,7 +61,13 @@ function fixture() {
   const context = vm.createContext({
     Date: TestDate,
     console,
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'test-spreadsheet' }) },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: key => ({ SPREADSHEET_ID: 'test-spreadsheet', GAS_API_TOKEN: testToken })[key] || null
+    }) },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput(content) { return { content, setMimeType() { return this; } }; }
+    },
     SpreadsheetApp: { openById: id => { assert.equal(id, 'test-spreadsheet'); return db; } },
     LockService: { getScriptLock: () => ({
       tryLock() { if (locked || busy) return false; locked = true; return true; },
@@ -224,4 +231,69 @@ test('共通基盤: ロックが取得できない場合、保存失敗時も新
   f.setFailWrite(false);
   assert.equal(f.call('cancelReservationAsAdmin', 1, 3, '=1+1').ok, true);
   assert.equal(f.sheets.cancellations[1][5], '=1+1');
+});
+
+test('GASの接続入口: 接続キーが不正な場合はデータを取得・更新しない', () => {
+  const f = fixture();
+  const event = body => ({ postData: { contents: JSON.stringify(body) } });
+  assert.equal(JSON.parse(f.call('doGet').content).ok, false);
+  const rejected = JSON.parse(f.call('doPost', event({ token: 'wrong', action: 'listReservations', args: [day] })).content);
+  assert.equal(rejected.connectionError, true);
+  assert.equal(f.readCount, 0);
+  assert.equal(f.batchCount, 0);
+  const unsupported = JSON.parse(f.call('doPost', event({ token: testToken, action: 'constructor', args: [] })).content);
+  assert.equal(unsupported.ok, false);
+  assert.equal(f.readCount, 0);
+  assert.equal(JSON.parse(f.call('doPost', event({ token: testToken, action: 'listReservations', args: [day] })).content).ok, true);
+});
+
+test('Vercelの入口からGASの5機能へ接続し、判定文言を維持する', async t => {
+  const f = fixture();
+  const handler = (await import('../api/reservations.mjs')).default;
+  const gasUrl = 'https://script.google.com/macros/s/test-deployment/exec';
+  const originalUrl = process.env.GAS_WEB_APP_URL;
+  const originalToken = process.env.GAS_API_TOKEN;
+  t.after(() => {
+    if (originalUrl === undefined) delete process.env.GAS_WEB_APP_URL;
+    else process.env.GAS_WEB_APP_URL = originalUrl;
+    if (originalToken === undefined) delete process.env.GAS_API_TOKEN;
+    else process.env.GAS_API_TOKEN = originalToken;
+  });
+  const invoke = (action, ...args) => handler.fetch(new Request('https://test.vercel.app/api/reservations', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, args, token: 'ignored-client-token' })
+  }));
+  let upstreamCalls = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    upstreamCalls++;
+    assert.equal(String(url), gasUrl);
+    assert.equal(options.redirect, 'follow');
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.token, testToken);
+    const output = f.call('doPost', { postData: { contents: options.body } });
+    return new Response(output.content, { headers: { 'Content-Type': 'application/json' } });
+  });
+
+  delete process.env.GAS_WEB_APP_URL;
+  delete process.env.GAS_API_TOKEN;
+  assert.equal((await invoke('listReservations', day)).status, 503);
+  process.env.GAS_WEB_APP_URL = gasUrl;
+  process.env.GAS_API_TOKEN = testToken;
+  assert.equal((await invoke('constructor')).status, 400);
+  assert.equal((await handler.fetch(new Request('https://test.vercel.app/api/reservations'))).status, 405);
+  assert.equal(upstreamCalls, 0);
+
+  const listing = await (await invoke('listReservations', day)).json();
+  assert.deepEqual(listing.reservations, []);
+  const booked = await (await invoke('createReservation', f.input())).json();
+  assert.equal(booked.ok, true);
+  const id = booked.reservationId;
+  const rejected = await (await invoke('cancelReservationAsAdmin', id, 2, '')).json();
+  assert.equal(rejected.message, '代理キャンセルの権限がありません。');
+  assert.equal((await (await invoke('cancelOwnReservation', id, 1, '')).json()).ok, true);
+  assert.equal((await (await invoke('getReservationDetail', id)).json()).history[0].reason, '（理由の記載なし）');
+  const second = await (await invoke('createReservation', f.input(1, '10:00', '11:00', 2))).json();
+  assert.equal((await (await invoke('cancelReservationAsAdmin', second.reservationId, 3, '業務上の理由')).json()).message,
+    'キャンセルしました。');
+  assert.equal((await (await invoke('getReservationDetail', second.reservationId)).json()).history[0].isProxy, true);
 });

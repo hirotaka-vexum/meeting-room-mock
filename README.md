@@ -3,6 +3,7 @@
 ## ファイル構成（HTML, スプレッドシート）
 
 * index.html:ユーザーが閲覧する画面
+* api/reservations.mjs:VercelからGASへのリクエストを中継する関数
 * Code.gs:GASの公開関数、検証、スプレッドシートの読み書き
 * appsscript.json:GASの実行環境、日本時間、Google Sheetsサービスの設定
 * AI実践・開発/rooms:会議室情報
@@ -93,7 +94,7 @@ id	name	capacity	grace_minutes	is_active
 | 予約詳細内のキャンセル操作（F-3・F-4） | 本人用と代理用の操作を分け、理由欄に「任意」または「必須」を明示する | 本人は `cancelOwnReservation(...)`、管理者は `cancelReservationAsAdmin(...)` を呼び出す。権限、期限、予約状態、理由の最終判定はGAS側で行う。 |
 
 - `<head>` には文字コード、ビューポート、ページタイトル、既存の表や状態表示をベースにしたスタイルを置く。`<body>` には上記の画面と、読み込み中・操作結果を伝える表示領域を置く。
-- `<script>` で日付変更やフォーム送信を受け、`google.script.run` の応答で表示を更新する。一覧の取得が成功して0件だった場合に「この日に予約されている会議室はありません。」を表示する。
+- `<script>` で日付変更やフォーム送信を受け、同一オリジンの `/api/reservations` 経由でGASを呼び出す。一覧の取得が成功して0件だった場合に「この日に予約されている会議室はありません。」を表示する。
 - 登録・キャンセルの成功後は表示日を維持して一覧を再取得し、開いている予約詳細も更新する。エラー時は入力を保持し、GASが返した要件上のメッセージを表示する。
 
 ## GASのフローチャート
@@ -102,16 +103,17 @@ GASで実装した関数の概要。各ボックスは関数または画面を�
 
 ### 画面から各機能への呼び出し
 
-`doGet()` が `index.html` を表示し、画面から `google.script.run` で各機能の公開関数を呼び出す。
+Vercelが `index.html` を表示する。画面から `/api/reservations` にPOSTし、Vercelのサーバー処理を経由してGASの `doPost()` が各機能を呼び出す。
 
 ```mermaid
 flowchart TD
-    openPage["doGet()"] --> page["index.html"]
-    page -->|F-1 一覧| list["listReservations(date)"]
-    page -->|F-2 登録| create["createReservation(input)"]
-    page -->|F-3 本人キャンセル| cancel["cancelOwnReservation(reservationId, actorId, reason)"]
-    page -->|F-4 代理キャンセル| proxy["cancelReservationAsAdmin(reservationId, actorId, reason)"]
-    page -->|F-5 詳細・履歴| detail["getReservationDetail(reservationId)"]
+    page["Vercel index.html"] --> api["fetch(request) /api/reservations"]
+    api -->|接続キー付きPOST| gas["doPost(e)"]
+    gas -->|F-1 一覧| list["listReservations(date)"]
+    gas -->|F-2 登録| create["createReservation(input)"]
+    gas -->|F-3 本人キャンセル| cancel["cancelOwnReservation(reservationId, actorId, reason)"]
+    gas -->|F-4 代理キャンセル| proxy["cancelReservationAsAdmin(reservationId, actorId, reason)"]
+    gas -->|F-5 詳細・履歴| detail["getReservationDetail(reservationId)"]
 ```
 
 ### 一覧・登録・本人キャンセル・履歴の関数フロー
@@ -162,12 +164,22 @@ flowchart TD
 2. `findUserById_()` で実行者IDを数値として照合する。`validateProxyCancellation_()` は `ADMIN` 権限 → 理由の有無 → 理由が200文字以内 → 状態が `BOOKED` の順に確認する。理由は前後の空白を除去してから判定する。エラー文言は要件定義書 §9 に合わせる。
 3. `commitCancellation_()` は予約を `CANCELED` に更新し、`cancellations` に予約ID・実行者ID・実行日時・理由・代理区分を記録する。状態更新と履歴保存の両方が完了してから成功を返す。
 
-## GASへの配置と検証
+## GAS・Vercelへの配置と検証
 
-1. 共有スプレッドシート「AI実践・開発」の Apps Script プロジェクトに `Code.gs` と `index.html` を配置する。`appsscript.json` の設定で Google Sheets の拡張サービス（`Sheets`、v4）を有効にする。
+1. 共有スプレッドシート「AI実践・開発」の Apps Script プロジェクトの `Code.gs` を本リポジトリの最新版に更新する。`appsscript.json` の設定で Google Sheets の拡張サービス（`Sheets`、v4）を有効にする。
 2. 接続先は `Code.gs` の `DEFAULT_SPREADSHEET_ID`。検証用コピーを使用する場合はスクリプトプロパティ `SPREADSHEET_ID` にコピーのIDを設定する。スプレッドシートとスクリプトのタイムゾーンは `Asia/Tokyo` とする。
-3. ウェブアプリとしてデプロイし、Google側の実行権限を承認する。検証時はアクセス範囲を自分に限定し、運用時は要件の社内利用条件に合わせて公開範囲を設定する。
-4. ウェブアプリのURLで画面を開く。初期データの一覧確認には2026-10-05などの予約日を選択する。登録・本人キャンセルの検証には将来日時の予約を作成する。
+3. GASのプロジェクト設定にスクリプトプロパティ `GAS_API_TOKEN` を追加し、32文字以上のランダムな接続キーを設定する。接続キーはローカルのターミナルで `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` を実行すると生成できる。ウェブアプリを「自分」として実行し、VercelのサーバーがGoogleへのログインなしでPOSTできるアクセス設定（全員）でデプロイする。Google側の実行権限を承認し、発行された `/exec` で終わるURLを控える。
+4. Vercelのプロジェクト設定（Settings → Environment Variables）に以下の2項目を追加する。featureブランチの動作確認にはPreview環境で設定する。
+
+   | 環境変数 | 設定値 |
+   | --- | --- |
+   | `GAS_WEB_APP_URL` | GASウェブアプリの `/exec` URL |
+   | `GAS_API_TOKEN` | 手順3でGASに設定した接続キーと同じ値 |
+
+5. featureブランチの更新をVercelに反映し、環境変数設定後のPreviewデプロイを開く。接続キーはVercelのサーバーとGASのプロパティに保存する。要件の社内利用条件に合わせて、Vercelのアクセス制限を設定する。
+6. VercelのURLで画面を開く。初期データの一覧確認には2026-10-05などの予約日を選択する。登録・本人キャンセルの検証には将来日時の予約を作成する。
+
+GASのURLはVercelから呼び出す処理の接続先として使用する。GASの `/exec` URLをブラウザで開くと、Vercelの画面からアクセスするよう案内が表示される。
 
 ローカルの回帰検証はリポジトリ内で `node --test tests/reservations.test.cjs` を実行する。テスト用のシート・時計・ロックを使って公開関数を呼び出すため、共有シートのデータを更新せずに、時間帯の境界、1日3件の上限、24時間の境界、代理キャンセルの判定順と文言、履歴保存を検証できる。
 

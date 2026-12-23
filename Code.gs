@@ -16,9 +16,46 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('会議室予約')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return jsonResponse_(failure_('Vercelの予約画面からアクセスしてください。'));
+}
+
+// Vercelのサーバーから既存の5機能を呼び出す入口。
+function doPost(e) {
+  let request;
+  try {
+    request = JSON.parse(e.postData.contents);
+  } catch (error) {
+    return jsonResponse_(failure_('リクエストの形式が正しくありません。'));
+  }
+
+  const expectedToken = PropertiesService.getScriptProperties().getProperty('GAS_API_TOKEN');
+  if (!expectedToken || expectedToken.length < 32 || !request || request.token !== expectedToken) {
+    return jsonResponse_({ ok: false, connectionError: true, message: 'GASの接続設定を確認してください。' });
+  }
+
+  const operations = new Map([
+    ['listReservations', listReservations],
+    ['createReservation', createReservation],
+    ['cancelOwnReservation', cancelOwnReservation],
+    ['cancelReservationAsAdmin', cancelReservationAsAdmin],
+    ['getReservationDetail', getReservationDetail]
+  ]);
+  const operation = operations.get(request.action);
+  if (!operation || !Array.isArray(request.args)) {
+    return jsonResponse_(failure_('指定された操作は利用できません。'));
+  }
+
+  try {
+    return jsonResponse_(operation(...request.args));
+  } catch (error) {
+    console.error('予約処理に失敗しました。', error.message);
+    return jsonResponse_({ ok: false, connectionError: true, message: 'GASの処理に失敗しました。' });
+  }
+}
+
+function jsonResponse_(result) {
+  return ContentService.createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
 }
 
 // F-1: 指定日を開始日とする予約の一覧。

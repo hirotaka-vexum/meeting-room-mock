@@ -1,83 +1,264 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>会議室予約 一覧</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会議室予約</title>
 <style>
- body {
-  font-family: sans-serif;
-  margin: 0;
-  padding: 24px;
-  background: #f7f7f5;
-  color: #222;
- }
- h1 { font-size: 20px; margin: 0 0 4px; }
- .date { color: #666; font-size: 14px; margin-bottom: 20px; }
- table {
-  width: 100%;
-  max-width: 760px;
-  border-collapse: collapse;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0,0,0,.08);
- }
- th, td {
-  text-align: left;
-  padding: 10px 14px;
-  border-bottom: 1px solid #eee;
-  font-size: 14px;
- }
- th { background: #efefec; font-weight: 600; }
- .status { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
- .booked  { background: #e6efe9; color: #2f6b45; }
- .using  { background: #e9eef5; color: #2f4f6b; }
- .canceled { background: #f0eaea; color: #7a5252; }
- .empty { color: #777; font-size: 14px; margin-top: 16px; }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color:#203337;background:#f4f6f5;font:15px/1.6 "Yu Gothic UI","Meiryo",sans-serif;--line:#dbe3e1;--green:#12665a}
+body,h1,h2,p{margin:0}
+header{background:#123e39;color:white}
+.wrap{width:min(1040px,94%);margin:auto}
+.bar,.tools,.group,.title,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar,.tools,.title{justify-content:space-between}
+.bar{padding:16px 0}
+.brand{display:flex;align-items:center;gap:11px;font-size:18px;font-weight:700}
+.brand svg{width:29px;stroke:#a7e7d4;fill:none;stroke-width:1.7}
+.brand small{font-weight:400;border-left:1px solid #ffffff55;padding-left:12px;font-size:14px}
+button,select,input,textarea{border:1px solid #cbd7d4;background:white;color:inherit;font:inherit;padding:8px 13px;border-radius:7px;min-height:42px;max-width:100%}
+button,select{cursor:pointer}
+button{font-weight:600}
+button:hover{background:#e9f3ef}
+button:disabled{cursor:wait;opacity:.55}
+select{color:#203337}
+#actor{max-width:min(66vw,300px)}
+.primary,.danger{background:var(--green);color:white;border-color:transparent;padding-inline:20px}
+.danger{background:#a03837}
+.primary:hover,.danger:hover{filter:brightness(.9);background-color:#184b46}
+.danger:hover{background:#872d2c}
+.title{margin:38px 0 23px}
+h1{font-size:26px}
+h2{font-size:21px}
+.panel,dialog{border:1px solid var(--line);border-radius:13px;background:white;box-shadow:0 3px 12px #182f2b08;overflow:hidden}
+.tools{padding:20px}
+.group{gap:8px}
+#day{font-size:17px;font-weight:600}
+#weekday{font-weight:600}
+#count,.note{color:#596b68;font-size:14px}
+table{border-collapse:collapse;width:100%;text-align:left}
+td,th{padding:17px 20px;border-top:1px solid var(--line)}
+th{background:#edf2f0;color:#526561;font-size:13px}
+td:first-child{font-weight:600}
+td:nth-child(2){font-variant-numeric:tabular-nums}
+td:last-child{text-align:right}
+tbody tr:hover{background:#f7faf9}
+.off td:not(:last-child){color:#72807d;text-decoration:line-through}
+.status{font-size:13px;font-weight:600;border-radius:20px;padding:4px 11px;background:#edf0f2;color:#53616a;white-space:nowrap}
+.BOOKED{background:#e1f3e9;color:#226145}
+.IN_USE{background:#e2efff;color:#25598d}
+.CANCELED,.AUTO_CANCELED{background:#f6ebea;color:#895450;text-decoration:line-through}
+.detail{color:var(--green);font-size:14px;min-height:36px;padding:5px 14px}
+#notice,#feedback{white-space:pre-wrap;overflow-wrap:anywhere}
+#notice:not(:empty){padding:32px 20px;text-align:center;border-top:1px solid var(--line)}
+.error{color:#aa3029}
+.success{color:var(--green);font-weight:600}
+dialog{width:min(470px,94%);max-height:92dvh;overflow:auto;padding:25px;color:inherit}
+dialog::backdrop{background:#102a2866}
+dialog .title{margin:0 0 14px}
+form label{display:block;font-size:14px;font-weight:600;margin:14px 0}
+form :is(select,input,textarea){display:block;width:100%;margin-top:5px;font-weight:400;font-size:16px}
+.actions{justify-content:flex-end;margin-top:20px}
+dl{display:grid;grid-template-columns:5em 1fr;gap:12px;margin:20px 0}
+dt{color:#60716f}
+dd{margin:0;overflow-wrap:anywhere}
+section{border-top:1px solid var(--line);padding-top:14px}
+article{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+@media(max-width:680px){
+ .title{margin:22px 0 15px}h1{font-size:21px}.bar{padding:12px 0}.tools{padding:13px}
+ .group{gap:5px}.tools :is(button,input){padding:7px 9px;font-size:14px}
+ table,tbody,td{display:block}thead{display:none}
+ tr{display:grid;grid-template-columns:1fr auto;align-items:center;border-top:1px solid var(--line);padding:13px;gap:6px}
+ td{border:0;padding:0;overflow-wrap:anywhere}
+ td:nth-child(4){grid-area:1/2;text-align:right}
+ td:nth-child(2){grid-area:2/1}
+ td:last-child{grid-area:2/2/4}
+}
 </style>
 </head>
 <body>
-
- <h1>会議室 予約一覧</h1>
- <p class="date">2026年10月1日（木）</p>
-
- <table>
-  <thead>
-   <tr>
-    <th>会議室</th>
-    <th>時間</th>
-    <th>予約者</th>
-    <th>状態</th>
-   </tr>
-  </thead>
-  <tbody>
-   <tr>
-    <td>第1会議室</td>
-    <td>10:00 - 11:00</td>
-    <td>佐野</td>
-    <td><span class="status using">利用中</span></td>
-   </tr>
-   <tr>
-    <td>第1会議室</td>
-    <td>13:00 - 14:30</td>
-    <td>三宅</td>
-    <td><span class="status booked">予約済</span></td>
-   </tr>
-   <tr>
-    <td>第2会議室</td>
-    <td>09:30 - 10:30</td>
-    <td>大野</td>
-    <td><span class="status canceled">キャンセル済</span></td>
-   </tr>
-   <tr>
-    <td>役員会議室</td>
-    <td>15:00 - 17:00</td>
-    <td>久保田</td>
-    <td><span class="status booked">予約済</span></td>
-   </tr>
-  </tbody>
- </table>
-
- <p class="empty">この日に予約されている会議室はありません。</p>
-
+<header><div class="wrap bar">
+<div class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="5" width="22" height="20" rx="3"/><path d="M3 11h22M9 2v6M19 2v6M9 17l4 4 6-7"/></svg>会議室予約<small>本社</small></div>
+<label class="group">利用者 <select id="actor"><option value="">選択してください</option></select></label>
+</div></header>
+<main class="wrap">
+<div class="title"><h1>予約一覧</h1><button id="new" class="primary">＋ 新規予約</button></div>
+<div class="panel">
+<div class="tools">
+<div class="group"><button id="prev" aria-label="前日">〈</button><input type="date" id="day" aria-label="表示日"><span id="weekday"></span><button id="next" aria-label="翌日">〉</button><button id="today">今日</button></div>
+<div class="group"><span id="count"></span><button id="reload">更新</button></div>
+</div>
+<p id="notice" role="status"></p>
+<table hidden id="list"><thead><tr><th>会議室</th><th>時間</th><th>予約者</th><th>状態</th><th aria-label="操作"></th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+</main>
+<dialog id="modal" aria-labelledby="heading">
+<div class="title"><h2 id="heading"></h2><button id="close">閉じる</button></div>
+<p id="feedback" role="alert"></p>
+<form id="create" hidden>
+<label>会議室<select id="room" required></select></label>
+<label>開始日時<input id="start" type="datetime-local" required></label>
+<label>終了日時<input id="end" type="datetime-local" required></label>
+<label>予約者<select id="user" required></select></label>
+<div class="actions"><button class="primary">予約を登録</button></div>
+</form>
+<div id="info" hidden>
+<dl id="fields"></dl>
+<section id="history" hidden></section>
+<form id="cancel" hidden>
+<section><strong id="mode"></strong>
+<label><span id="caption"></span><textarea id="reason" rows="3" placeholder="200文字以内"></textarea></label>
+<div class="actions"><button class="danger" id="execute"></button></div>
+</section></form>
+<p class="note" id="hint"></p>
+</div>
+</dialog>
+<script>
+const $ = id=>document.getElementById(id);
+const labels = {BOOKED:'予約済',IN_USE:'利用中',USED:'利用済',CANCELED:'キャンセル済',AUTO_CANCELED:'自動キャンセル済'};
+const today = ()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
+const elem = (tag,text,cls='')=>{
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=cls;
+  return el;
+};
+const badge = r=>elem('span',labels[r.status]||r.status,'status '+r.status);
+const sameDay = r=>r.start.slice(0,10)===r.end.slice(0,10);
+const times = r=>r.start.slice(11,16)+' – '+(sameDay(r)?r.end.slice(11,16):r.end.slice(0,16).replace('T',' '));
+let data, busy=false, current, proxy;
+function call(method,...args){
+  return new Promise((resolve,reject)=>{
+    if (!window.google?.script?.run) return reject(Error('Apps Script のウェブアプリURLから開いてください。'));
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args);
+  });
+}
+function message(id,text,cls=''){
+  $(id).className=cls;
+  $(id).textContent=text;
+}
+function errorText(e){return (e.message||String(e)).replace(/^Error:\s*/,'');}
+function disable(value){
+  document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=value);
+  $('new').disabled=value || !data?.rooms.length || !data?.users.length;
+}
+async function run(task){
+  if(busy) return;
+  busy=true;
+  disable(true);
+  try{await task();}
+  catch(e){message($('modal').open?'feedback':'notice',errorText(e),'error');}
+  finally{busy=false;disable(false);}
+}
+function options(id,items,selected){
+  $(id).replaceChildren(new Option('選択してください',''));
+  items.forEach(o=>$(id).add(new Option(id==='room'?o.name:o.name+'（'+o.id+'）'+(o.role==='ADMIN'?' 管理者':''),o.id)));
+  $(id).value=selected||'';
+  if($(id).selectedIndex<0) $(id).selectedIndex=0;
+}
+async function refresh(){
+  const date=$('day').value||today();
+  $('day').value=date;
+  $('weekday').textContent='日月火水木金土'[new Date(date).getUTCDay()];
+  data=null;
+  $('rows').replaceChildren();
+  $('count').textContent='';
+  $('list').hidden=true;
+  message('notice','読み込み中…');
+  try{data=await call('getReservations',date);}
+  catch(e){message('notice',errorText(e),'error');return;}
+  options('actor',data.users,$('actor').value);
+  $('count').textContent=data.rows.length+'件';
+  const warnings=[];
+  if(!data.users.length) warnings.push('users シートに有効な社員を登録してください。');
+  if(!data.rooms.length) warnings.push('利用可能な会議室がありません。');
+  if(!data.rows.length) warnings.push('この日に予約されている会議室はありません。');
+  message('notice',warnings.join('\n'));
+  $('list').hidden=!data.rows.length;
+  for(const r of data.rows){
+    const tr=$('rows').insertRow();
+    if(['CANCELED','AUTO_CANCELED'].includes(r.status)) tr.className='off';
+    for(const value of [r.room,times(r),r.user]) tr.insertCell().textContent=value;
+    tr.insertCell().append(badge(r));
+    const btn=elem('button','詳細','detail');
+    btn.onclick=()=>run(()=>details(r.id));
+    tr.insertCell().append(btn);
+  }
+}
+function openModal(title){
+  $('heading').textContent=title;
+  $('create').hidden=$('info').hidden=true;
+  message('feedback','');
+  if(!$('modal').open) $('modal').showModal();
+}
+async function details(id,success=''){
+  openModal('予約詳細');
+  message('feedback',success||'読み込み中…',success?'success':'');
+  let r;
+  try{r=await call('getReservationDetail',id);}
+  catch(e){message('feedback',success+'\n詳細の取得に失敗しました。'+errorText(e),'error');return;}
+  current=r;
+  message('feedback',success,'success');
+  $('info').hidden=false;
+  $('fields').replaceChildren();
+  for(const [key,value] of [['予約ID',r.id],['会議室',r.room],['日時',r.start.slice(0,10)+' '+times(r)],['予約者',r.user],['状態',badge(r)]]){
+    const dd=elem('dd','');
+    dd.append(value);
+    $('fields').append(elem('dt',key),dd);
+  }
+  $('history').hidden=!r.history.length;
+  $('history').replaceChildren(elem('strong','キャンセル履歴'));
+  for(const h of r.history){
+    $('history').append(elem('article',(h.proxy?'代理':'本人')+'キャンセル　'+h.actor+'\n'+h.time.replace('T',' ')+'\n'+h.reason));
+  }
+  const actor=data?.users.find(u=>String(u.id)===$('actor').value);
+  const own=actor?.id===r.userId;
+  proxy=!own && actor?.role==='ADMIN';
+  $('reason').value='';
+  $('cancel').hidden=r.status!=='BOOKED'||!(proxy||own&&r.canOwn);
+  $('hint').textContent=r.status!=='BOOKED'||!$('cancel').hidden?'':!actor?'一覧で利用者を選択してください。':own?'本人キャンセルは開始24時間前までです。':'予約者本人または管理者がキャンセルできます。';
+  const mode=proxy?'代理キャンセル':'本人キャンセル';
+  $('mode').textContent=mode+'　実行者 '+(actor?.name||'');
+  $('caption').textContent=proxy?'理由（必須）':'理由（任意）';
+  $('execute').textContent=mode+'を実行';
+}
+async function save(method,...args){
+  message('feedback','処理中…');
+  const result=await call(method,...args);
+  openModal('予約詳細');
+  message('feedback',result.message,'success');
+  await refresh();
+  await details(result.id,result.message);
+}
+$('new').onclick=()=>{
+  openModal('新規予約');
+  options('room',data.rooms);
+  options('user',data.users,$('actor').value);
+  $('start').value=$('day').value+'T09:00';
+  $('end').value=$('day').value+'T10:00';
+  $('create').hidden=false;
+  $('room').focus();
+};
+$('create').onsubmit=e=>{
+  e.preventDefault();
+  run(()=>save('createReservation',{roomId:$('room').value,userId:$('user').value,start:$('start').value,end:$('end').value}));
+};
+$('cancel').onsubmit=e=>{
+  e.preventDefault();
+  run(()=>save(proxy?'cancelReservationAsAdmin':'cancelOwnReservation',current.id,$('actor').value,$('reason').value));
+};
+$('close').onclick=()=>$('modal').close();
+$('modal').oncancel=e=>{if(busy)e.preventDefault();};
+$('day').onchange=$('reload').onclick=()=>run(refresh);
+for(const [id,n] of [['prev',-1],['next',1],['today',0]]){
+  $(id).onclick=()=>{
+    if(n) $('day').valueAsNumber+=n*86400000;
+    else $('day').value=today();
+    run(refresh);
+  };
+}
+run(refresh);
+</script>
 </body>
 </html>

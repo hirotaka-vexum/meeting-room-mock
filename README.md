@@ -1,4 +1,32 @@
-# meeting-room-mock
+# 会議室予約システム
+
+本社の会議室5室の予約を、Google Apps Script（GAS）とGoogle スプレッドシートで管理するWebアプリです。
+
+## 閲覧方法
+
+1. Chromeで、<https://script.google.com/a/macros/vexum-ai.com/s/AKfycbxIGf2J_pM4-qY_URBgImGPYkLpKMsRn_fUG9BchXPJ/dev>を開きます。Googleアカウントの選択が表示されたら、アクセス権のあるアカウントを使用します。
+2. 一覧上部で表示日を選びます。同じ日付の一覧を再取得するには「更新」を押します。
+3. 予約の「詳細」から内容やキャンセル履歴を確認できます。予約登録やキャンセルを行う場合は、画面で利用者を選択します。
+
+
+## 実装内容
+
+| 構成 | 役割 |
+| --- | --- |
+| [`index.html`](./index.html) | 日別の予約一覧、登録フォーム、予約詳細・キャンセルを1画面にまとめています。`google.script.run` でGASと通信します。 |
+| [`Code.gs`](./Code.gs) | `doGet()` で画面を配信し、一覧取得・登録・本人キャンセル・管理者による代理キャンセル・履歴取得を処理します。登録時は予約の重複と1人1日3件の上限を確認します。更新は `LockService` で排他制御し、キャンセル時は状態変更と履歴保存を一括で行います。 |
+| Google スプレッドシート | `rooms`、`users`、`reservations`、`cancellations` の4タブにデータを保存します。接続先は `Code.gs` の `BOOK` で指定します。 |
+
+使用したスプレッドシート:<https://docs.google.com/spreadsheets/d/1M3owmlpBJPAqlCVK48FcPD-vjizcFBxl4SEE_ZvzyvY/edit?usp=sharing>
+
+## 動作確認
+
+- ローカル検証は、このディレクトリで `node test.cjs` を実行します。Chromeでの画面検証は [導入と検証.md](./導入と検証.md) を参照してください。
+- 性能測定用の [予約100件](./test-data/reservations-100.tsv) と [テスト社員34名](./test-data/users-34.tsv) は検証用コピーに取り込み、Webアプリで **2027年1月12日** の一覧を表示します。「更新」から100件の表が描画されるまでをChromeのパフォーマンス記録で測定します。目標は3秒以内です。
+
+<details>
+<summary>データ定義と設計の詳細</summary>
+
 
 ## ファイル構成（HTML, スプレッドシート）
 
@@ -84,7 +112,7 @@ id	name	capacity	grace_minutes	is_active
 
 | 画面の位置 | 表示・入力する内容 | 操作とGASの呼び出し |
 | --- | --- | --- |
-| ヘッダー | 画面タイトル、表示日、利用者ID、「予約登録」ボタン | 日付を変えると `listReservations(date)` で一覧を取得する。利用者IDは登録時の予約者ID、キャンセル時の実行者IDとして使う。 |
+| ヘッダー | 画面タイトル、表示日、利用者ID、「予約登録」ボタン | 日付を変えると `getReservations(date)` で一覧を取得する。利用者IDは登録時の予約者ID、キャンセル時の実行者IDとして使う。 |
 | 予約一覧（F-1） | 会議室名、開始・終了時刻、予約者名、状態、「詳細」ボタン | 会議室ごとに開始時刻順で表示する。キャンセル済・自動キャンセル済の行には取り消し線を付ける。 |
 | 予約登録フォーム（F-2） | 会議室、開始日時、終了日時、予約者ID、「登録」ボタン | 会議室の選択肢は `rooms` のIDと名称を使い、`createReservation(input)` で登録する。成功時は予約IDを表示する。 |
 | 予約詳細・履歴（F-5） | 選択した予約の内容と状態。キャンセル済みの場合は、記録された実行者・日時・理由 | `getReservationDetail(reservationId)` で取得する。本人キャンセルの理由が空欄なら「（理由の記載なし）」と表示する。 |
@@ -96,9 +124,7 @@ id	name	capacity	grace_minutes	is_active
 
 ## GASのフローチャート
 
-> 再開時の確認事項。画面は既存のVercelを使用する。以下のGAS接続方式は当初の設計案のため、Vercelで動作する接続方式を実装前に確認する。
-
-GASで実装する関数の設計案。各ボックスは関数または画面を表し、矢印は呼び出し・処理の順序を示す。
+画面とGASの呼び出し関係を示します。内部処理の図にある補助関数名は設計時の名称です。
 
 ### 画面から各機能への呼び出し
 
@@ -107,7 +133,7 @@ GASで実装する関数の設計案。各ボックスは関数または画面�
 ```mermaid
 flowchart TD
     openPage["doGet()"] --> page["index.html"]
-    page -->|F-1 一覧| list["listReservations(date)"]
+    page -->|F-1 一覧| list["getReservations(date)"]
     page -->|F-2 登録| create["createReservation(input)"]
     page -->|F-3 本人キャンセル| cancel["cancelOwnReservation(reservationId, actorId, reason)"]
     page -->|F-4 代理キャンセル| proxy["cancelReservationAsAdmin(reservationId, actorId, reason)"]
@@ -118,7 +144,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    list["listReservations(date)"] --> listRows["readReservationsForDate_(date)"]
+    list["getReservations(date)"] --> listRows["readReservationsForDate_(date)"]
     listRows --> listView["buildReservationList_(rows)"]
 
     create["createReservation(input)"] --> checkCreate["validateRegistration_(input)"]
@@ -160,3 +186,5 @@ flowchart TD
 1. `findReservationById_()` は予約IDを数値として照合する。対象がなければ、実行者や理由の検証に進まず結果を返す。
 2. `validateProxyCancellation_()` は `findUserById_()` で実行者IDを数値として照合し、`ADMIN` 権限 → 理由の有無 → 理由が200文字以内 → 状態が `BOOKED` の順に確認する。理由は前後の空白を除去してから判定する。エラー文言は要件定義書 §9 に合わせる。
 3. `commitCancellation_()` は予約を `CANCELED` に更新し、`cancellations` に予約ID・実行者ID・実行日時・理由・代理区分を記録する。状態更新と履歴保存の両方が完了してから成功を返す。
+
+</details>
